@@ -1,0 +1,24 @@
+# Build outputs
+Debug/
+Release/
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.lst
+objects.list
+objects.mk
+sources.mk
+makefile
+
+# STM32CubeIDE IDE files (propres à chaque machine)
+*.launch
+.settings/
+.metadata/
+
+# Fichiers temporaires
+*.o
+*.d
+*.su
+*.cyclo

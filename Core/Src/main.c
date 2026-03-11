@@ -24,6 +24,7 @@
 #include "led.h"
 #include "ADC.h"
 #include "PWM.h"
+#include "keypad.h"
 #include "stm32l053xx.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -49,51 +50,37 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-LED_TypeDef led;
-BUTTON_TypeDef button, button2;
-uint8_t last_button_state = 1;
+LED_TypeDef    led;
+BUTTON_TypeDef button;
+/* last_button_state supprimé : non utilisé */
 
+/* ── Clavier ─────────────────────────────────────────── */
+KEYPAD_TypeDef kp;
+
+/* ── UART : envoyer un caractère via ST-Link VCP ──────── */
+static void UART_SendChar(char c)
+{
+    while (!(USART2->ISR & USART_ISR_TXE));
+    USART2->TDR = (uint8_t)c;
+}
+
+static void UART_SendString(const char *s)
+{
+    while (*s) UART_SendChar(*s++);
+}
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 
-void Button_Led_Polling(uint8_t* last_button_state, LED_TypeDef* led, BUTTON_TypeDef* button)
-{
-    uint8_t current_button_state = Button_State(button);
-
-
-    if ((*last_button_state == 0) && (current_button_state == 1))
-    {
-
-        LL_mDelay(20);
-
-
-        current_button_state = Button_State(button);
-
-
-        Led_toggle(led);
-    }
-
-
-    *last_button_state = current_button_state;
-}
+/* Button_Led_Polling retiré : remplacé par le polling direct dans while(1) */
 
 
 
-void EXTI2_3_IRQHandler(void) {
+/* EXTI2_3_IRQHandler retiré : PB3 est maintenant une sortie clavier (R2), plus d'IRQ */
 
-  if ((EXTI->PR & EXTI_PR_PR3) != 0) {
-
-    EXTI->PR |= EXTI_PR_PR3;
-    Led_toggle(&led);
-
-  }
-
-}
-
-void EXTI4_13_IRQHandler(void) {
+void EXTI4_15_IRQHandler(void) {
 
     if ((EXTI->PR & EXTI_PR_PR13) != 0) {
         EXTI->PR |= EXTI_PR_PR13;
@@ -145,14 +132,28 @@ int main(void)
   Led_init(&led,  GPIOA, 5);
   Button_Init(&button, GPIOC, 13, LL_GPIO_PULL_NO);
 
-  Button_Init(&button2, GPIOB, 3, LL_GPIO_PULL_DOWN);
-  Button_enableIRQ(&button2, LL_EXTI_TRIGGER_RISING);
+  /* ── PB3 RETIRÉ : conflit avec ligne R2 du clavier ───
+   * Button_Init(&button2, GPIOB, 3, LL_GPIO_PULL_DOWN);
+   * Button_enableIRQ(&button2, LL_EXTI_TRIGGER_RISING);
+   * ─────────────────────────────────────────────────── */
 
+  /* ── Clavier matriciel 4x4 ───────────────────────── */
+  GPIO_TypeDef *rows[4] = {GPIOB, GPIOB, GPIOB, GPIOB};
+  uint8_t       rpins[4] = {0, 1, 3, 4};        /* PB0, PB1, PB3, PB4 */
 
+  GPIO_TypeDef *cols[4] = {GPIOB, GPIOB, GPIOB, GPIOB};
+  uint8_t       cpins[4] = {5, 10, 11, 12};     /* PB5, PB10, PB11, PB12 */
+
+  Keypad_Init(&kp, rows, rpins, cols, cpins);
+
+  UART_SendString("=== TEST PERIPHERIQUES ===\r\n");
+  UART_SendString("Bouton B1 (PC13) : appuyer pour allumer LED\r\n");
+  UART_SendString("ADC PA0 : valeur affichee toutes les 500 ms\r\n");
+  UART_SendString("Seuil alarme : > 2000\r\n\r\n");
 
   ADC_init(ADC1, 12, 0);
-  AlternateFunction(GPIOA, 7, 0);
-  PWM(TIM22, 2, 16000000, 1, 1);
+  AlternateFunction(GPIOB, 4, 4);      /* PB4 = D5 = TIM22_CH1 → AF4 */
+  PWM(TIM22, 1, 16000000, 50, 0.05f); /* 50 Hz, duty 5% ≈ servo fermé (~1 ms) */
 
 
   /* USER CODE END 2 */
@@ -163,14 +164,21 @@ int main(void)
 
   while (1)
   {
+    /* ── TEST SERVO : alterne fermé / ouvert toutes les 2s ──
+     * 0.05f ≈ 1 ms = position FERMÉE
+     * 0.10f ≈ 2 ms = position OUVERTE
+     * ─────────────────────────────────────────────────────── */
+    PWM(TIM22, 1, 16000000, 50, 0.025f);  /* 0.5 ms = extrême gauche */
+    UART_SendString("SERVO: GAUCHE\r\n");
+    LL_mDelay(2000);
 
+    PWM(TIM22, 1, 16000000, 50, 0.075f); /* 1.5 ms = centre */
+    UART_SendString("SERVO: CENTRE\r\n");
+    LL_mDelay(2000);
 
-	   while((ADC1->ISR & ADC_ISR_EOC)==0);
-	   int val = ADC1->DR;
-
-
-	    if(GPIOC->IDR & (1<<7)) Led_turnOn(&led);
-	    else Led_turnOff(&led);
+    PWM(TIM22, 1, 16000000, 50, 0.125f); /* 2.5 ms = extrême droite */
+    UART_SendString("SERVO: DROITE\r\n");
+    LL_mDelay(2000);
 
 
 

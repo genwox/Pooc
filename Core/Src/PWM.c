@@ -1,10 +1,9 @@
 #include "PWM.h"
 
 	void AlternateFunction(GPIO_TypeDef* port, uint8_t pin, uint8_t af) {
-	  // 1. Activer l'horloge du port
-	  if (port == GPIOC) {
-		 RCC->AHBENR |= RCC_APB1ENR_SPI2EN;
-	  }
+	  // 1. Activer l'horloge du port GPIO (calcul du numéro de port : A=0, B=1, C=2…)
+	  uint8_t nb_port = ((uint32_t)port - IOPPERIPH_BASE) / 0x400;
+	  RCC->IOPENR |= (1U << nb_port);
 
 	  // 2. Configurer la pin en fonction alternative dans le registre MODER
 	  port->MODER &= ~(0x03 << (pin * 2));
